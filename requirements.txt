@@ -114,7 +114,7 @@ threadpoolctl==3.6.0
 tiktoken==0.12.0
 tokenizers==0.22.1
 tqdm==4.67.1
-transformers==4.57.0
+transformers==4.57.1
 trustcall==0.0.39
 typing-inspection==0.4.2
 typing_extensions==4.15.0

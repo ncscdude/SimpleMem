@@ -20,3 +20,14 @@ jobs:
       # Lightweight deps only: tests use offline embedders, so no torch/model download.
       - run: pip install openai "pydantic>=2" lancedb pyarrow numpy dateparser tantivy rank_bm25 pytest
       - run: pytest -q tests
+
+  requirements:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip
+      # Resolves every pin and builds sdist metadata (e.g. rouge_score) without installing torch.
+      - run: pip install --dry-run -r requirements.txt

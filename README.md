@@ -340,6 +340,8 @@ git clone https://github.com/aiming-lab/SimpleMem.git
 cd SimpleMem
 
 # 📦 Install dependencies (pinned versions)
+# Upgrade pip first: older pip (e.g. 24.x with distro setuptools) fails to build rouge_score
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 
 # — OR — install as an editable package
