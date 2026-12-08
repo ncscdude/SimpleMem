@@ -17,6 +17,17 @@ import config
 import os
 
 
+def _table_exists(db, name: str) -> bool:
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB."""
+    if hasattr(db, "table_exists"):
+        try:
+            return db.table_exists([name])
+        except TypeError:
+            return db.table_exists(name)
+    return name in db.table_names()
+
+
+
 class VectorStore:
     """
     Structured Multi-View Indexing - Storage and retrieval for Atomic Entries
@@ -57,7 +68,7 @@ class VectorStore:
         ])
 
         # Create table if it doesn't exist
-        if self.table_name not in self.db.table_names():
+        if not _table_exists(self.db, self.table_name):
             self.table = self.db.create_table(self.table_name, schema=schema)
             print(f"Created new table: {self.table_name}")
         else:

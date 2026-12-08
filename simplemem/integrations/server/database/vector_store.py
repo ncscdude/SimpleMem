@@ -13,6 +13,17 @@ import pyarrow as pa
 from ..auth.models import MemoryEntry
 
 
+def _table_exists(db, name: str) -> bool:
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB."""
+    if hasattr(db, "table_exists"):
+        try:
+            return db.table_exists([name])
+        except TypeError:
+            return db.table_exists(name)
+    return name in db.table_names()
+
+
+
 # LanceDB schema for memory entries
 def get_memory_schema(embedding_dimension: int = 2560) -> pa.Schema:
     """Get PyArrow schema for memory entries"""
@@ -54,7 +65,7 @@ class MultiTenantVectorStore:
     def _get_table(self, table_name: str) -> Any:
         """Get or create a user's table"""
         if table_name not in self._tables:
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self._tables[table_name] = self.db.open_table(table_name)
             else:
                 # Create new table with schema
@@ -365,7 +376,7 @@ class MultiTenantVectorStore:
             if table_name in self._tables:
                 del self._tables[table_name]
 
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self.db.drop_table(table_name)
 
             # Recreate empty table
@@ -382,7 +393,7 @@ class MultiTenantVectorStore:
             if table_name in self._tables:
                 del self._tables[table_name]
 
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self.db.drop_table(table_name)
 
             return True

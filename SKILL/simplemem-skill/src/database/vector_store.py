@@ -16,6 +16,50 @@ import config
 import os
 
 
+def _table_exists(db, name: str) -> bool:
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB."""
+    if hasattr(db, "table_exists"):
+        try:
+            return db.table_exists([name])
+        except TypeError:
+            return db.table_exists(name)
+    return name in db.table_names()
+
+
+def _create_fts_index(table, column: str, allow_tantivy: bool = True) -> str:
+    """Create a stemmed English FTS index on any LanceDB version.
+
+    Newer LanceDB: create_index(config=FTS(...)) (create_fts_index is deprecated,
+    Tantivy removed). Older LanceDB: create_fts_index, preferring Tantivy locally.
+    Returns a label for logging; raises the last error if every attempt fails.
+    """
+    try:
+        from lancedb.index import FTS
+
+        table.create_index(
+            column, config=FTS(language="English", stem=True), replace=True
+        )
+        return "native mode"
+    except (ImportError, TypeError):
+        pass  # LanceDB without create_index(config=...): use the legacy API
+
+    attempts = []
+    if allow_tantivy:
+        attempts.append(
+            ("Tantivy mode", {"use_tantivy": True, "tokenizer_name": "en_stem"})
+        )
+    attempts.append(("native mode", {"use_tantivy": False}))
+    last_error = None
+    for label, kwargs in attempts:
+        try:
+            table.create_fts_index(column, replace=True, **kwargs)
+            return label
+        except Exception as error:
+            last_error = error
+    raise last_error
+
+
+
 class VectorStore:
     """
     Structured Multi-View Indexing - Storage and retrieval for Atomic Entries
@@ -66,7 +110,7 @@ class VectorStore:
             pa.field("vector", pa.list_(pa.float32(), self.embedding_model.dimension))
         ])
 
-        if self.table_name not in self.db.table_names():
+        if not _table_exists(self.db, self.table_name):
             self.table = self.db.create_table(self.table_name, schema=schema)
             print(f"Created new table: {self.table_name}")
         else:
@@ -78,28 +122,17 @@ class VectorStore:
         if self._fts_initialized:
             return
 
-        # Tantivy FTS adds English stemming but was removed in newer LanceDB
-        # releases; fall back to native FTS so keyword search keeps working.
-        attempts = []
-        if not self._is_cloud_storage:
-            attempts.append(
-                ("Tantivy mode", {"use_tantivy": True, "tokenizer_name": "en_stem"})
+        try:
+            label = _create_fts_index(
+                self.table,
+                "lossless_restatement",
+                allow_tantivy=not self._is_cloud_storage,
             )
-        attempts.append(("native mode", {"use_tantivy": False}))
-
-        last_error = None
-        for label, kwargs in attempts:
-            try:
-                self.table.create_fts_index(
-                    "lossless_restatement", replace=True, **kwargs
-                )
-            except Exception as error:
-                last_error = error
-                continue
-            print(f"FTS index created ({label})")
-            self._fts_initialized = True
+        except Exception as error:
+            print(f"FTS index creation skipped: {error}")
             return
-        print(f"FTS index creation skipped: {last_error}")
+        print(f"FTS index created ({label})")
+        self._fts_initialized = True
 
     def _results_to_entries(self, results: List[dict]) -> List[MemoryEntry]:
         """Convert LanceDB results to MemoryEntry objects."""
