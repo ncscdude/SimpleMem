@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       # Lightweight deps only: tests use offline embedders, so no torch/model download.
-      - run: pip install openai "pydantic>=2" lancedb pyarrow numpy dateparser tantivy rank_bm25 pytest
+      - run: pip install openai "pydantic>=2" lancedb pyarrow numpy dateparser tantivy rank_bm25 pytest pandas PyJWT cryptography
       - run: pytest -q tests
 
   requirements:
