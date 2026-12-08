@@ -11,12 +11,29 @@ import pyarrow as pa
 
 
 def _table_exists(db, name: str) -> bool:
-    """Version-tolerant check: table_names() is deprecated in newer LanceDB."""
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB.
+
+    table_exists() is tried first, but some releases expose it and raise
+    NotImplementedError on local connections, so fall back to the paginated
+    list_tables(), then to table_names() on LanceDB versions without either.
+    """
     if hasattr(db, "table_exists"):
         try:
-            return db.table_exists([name])
-        except TypeError:
-            return db.table_exists(name)
+            return bool(db.table_exists([name]))
+        except (NotImplementedError, TypeError):
+            pass
+    if hasattr(db, "list_tables"):
+        try:
+            page_token = None
+            while True:
+                listing = db.list_tables(page_token=page_token)
+                if name in listing.tables:
+                    return True
+                page_token = listing.page_token
+                if not page_token:
+                    return False
+        except (NotImplementedError, TypeError, AttributeError):
+            pass
     return name in db.table_names()
 
 
