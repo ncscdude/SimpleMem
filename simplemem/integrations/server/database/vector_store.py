@@ -13,6 +13,34 @@ import pyarrow as pa
 from ..auth.models import MemoryEntry
 
 
+def _table_exists(db, name: str) -> bool:
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB.
+
+    table_exists() is tried first, but some releases expose it and raise
+    NotImplementedError on local connections, so fall back to the paginated
+    list_tables(), then to table_names() on LanceDB versions without either.
+    """
+    if hasattr(db, "table_exists"):
+        try:
+            return bool(db.table_exists([name]))
+        except (NotImplementedError, TypeError):
+            pass
+    if hasattr(db, "list_tables"):
+        try:
+            page_token = None
+            while True:
+                listing = db.list_tables(page_token=page_token)
+                if name in listing.tables:
+                    return True
+                page_token = listing.page_token
+                if not page_token:
+                    return False
+        except (NotImplementedError, TypeError, AttributeError):
+            pass
+    return name in db.table_names()
+
+
+
 # LanceDB schema for memory entries
 def get_memory_schema(embedding_dimension: int = 2560) -> pa.Schema:
     """Get PyArrow schema for memory entries"""
@@ -54,7 +82,7 @@ class MultiTenantVectorStore:
     def _get_table(self, table_name: str) -> Any:
         """Get or create a user's table"""
         if table_name not in self._tables:
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self._tables[table_name] = self.db.open_table(table_name)
             else:
                 # Create new table with schema
@@ -365,7 +393,7 @@ class MultiTenantVectorStore:
             if table_name in self._tables:
                 del self._tables[table_name]
 
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self.db.drop_table(table_name)
 
             # Recreate empty table
@@ -382,7 +410,7 @@ class MultiTenantVectorStore:
             if table_name in self._tables:
                 del self._tables[table_name]
 
-            if table_name in self.db.table_names():
+            if _table_exists(self.db, table_name):
                 self.db.drop_table(table_name)
 
             return True

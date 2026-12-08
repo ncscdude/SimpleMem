@@ -17,6 +17,34 @@ import config
 import os
 
 
+def _table_exists(db, name: str) -> bool:
+    """Version-tolerant check: table_names() is deprecated in newer LanceDB.
+
+    table_exists() is tried first, but some releases expose it and raise
+    NotImplementedError on local connections, so fall back to the paginated
+    list_tables(), then to table_names() on LanceDB versions without either.
+    """
+    if hasattr(db, "table_exists"):
+        try:
+            return bool(db.table_exists([name]))
+        except (NotImplementedError, TypeError):
+            pass
+    if hasattr(db, "list_tables"):
+        try:
+            page_token = None
+            while True:
+                listing = db.list_tables(page_token=page_token)
+                if name in listing.tables:
+                    return True
+                page_token = listing.page_token
+                if not page_token:
+                    return False
+        except (NotImplementedError, TypeError, AttributeError):
+            pass
+    return name in db.table_names()
+
+
+
 class VectorStore:
     """
     Structured Multi-View Indexing - Storage and retrieval for Atomic Entries
@@ -57,7 +85,7 @@ class VectorStore:
         ])
 
         # Create table if it doesn't exist
-        if self.table_name not in self.db.table_names():
+        if not _table_exists(self.db, self.table_name):
             self.table = self.db.create_table(self.table_name, schema=schema)
             print(f"Created new table: {self.table_name}")
         else:
