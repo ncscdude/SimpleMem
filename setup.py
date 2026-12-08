@@ -34,7 +34,7 @@ INSTALL_REQUIRES = [
     "numpy>=1.24.0",
     "dateparser>=1.1.0",       # simplemem/core/hybrid_retriever.py top-level import
     "pyarrow>=12.0.0",         # simplemem/core/database/vector_store.py top-level import
-    "tantivy>=0.20.0",         # required at runtime by lancedb FTS (use_tantivy=True)
+    "tantivy>=0.20.0",         # optional Tantivy FTS on older lancedb; native FTS fallback otherwise
     # Used by evolver + multimodal (both included in default install)
     "rank_bm25>=0.2.2",        # bm25 keyword retrieval (matches OmniSimpleMem upstream pin)
     "tqdm>=4.60.0",            # progress bars in multimodal/evaluation/evaluator.py

@@ -1,0 +1,22 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      # Lightweight deps only: tests use offline embedders, so no torch/model download.
+      - run: pip install openai "pydantic>=2" lancedb pyarrow numpy dateparser tantivy rank_bm25 pytest
+      - run: pytest -q tests

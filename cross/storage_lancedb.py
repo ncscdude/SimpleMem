@@ -166,23 +166,28 @@ class CrossSessionVectorStore:
         if self._fts_initialized:
             return
 
-        try:
-            if self._is_cloud_storage:
+        # Tantivy FTS adds English stemming but was removed in newer LanceDB
+        # releases; fall back to native FTS so keyword search keeps working.
+        attempts = []
+        if not self._is_cloud_storage:
+            attempts.append(
+                ("Tantivy mode", {"use_tantivy": True, "tokenizer_name": "en_stem"})
+            )
+        attempts.append(("native mode", {"use_tantivy": False}))
+
+        last_error = None
+        for label, kwargs in attempts:
+            try:
                 self.table.create_fts_index(
-                    "lossless_restatement", use_tantivy=False, replace=True
+                    "lossless_restatement", replace=True, **kwargs
                 )
-                print("FTS index created (native mode for cloud storage)")
-            else:
-                self.table.create_fts_index(
-                    "lossless_restatement",
-                    use_tantivy=True,
-                    tokenizer_name="en_stem",
-                    replace=True,
-                )
-                print("FTS index created (Tantivy mode)")
+            except Exception as error:
+                last_error = error
+                continue
+            print(f"FTS index created ({label})")
             self._fts_initialized = True
-        except Exception as e:
-            print(f"FTS index creation skipped: {e}")
+            return
+        print(f"FTS index creation skipped: {last_error}")
 
     def _results_to_cross_entries(
         self, results: list[dict[str, object]]

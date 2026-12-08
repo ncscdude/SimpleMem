@@ -116,7 +116,6 @@ tokenizers==0.22.1
 tqdm==4.67.1
 transformers==4.57.0
 trustcall==0.0.39
-typing==3.7.4.3
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 tzdata==2025.2

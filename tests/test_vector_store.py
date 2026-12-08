@@ -6,8 +6,42 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import numpy as np
+import pytest
+
 from simplemem.core.database.vector_store import VectorStore
 from simplemem.core.models.memory_entry import MemoryEntry
+
+
+class _HashEmbedder:
+    """Offline bag-of-words embedder so tests need no model download."""
+
+    dimension = 64
+
+    def _encode(self, text):
+        vector = np.zeros(self.dimension, dtype=np.float32)
+        for token in text.lower().split():
+            vector[hash(token) % self.dimension] += 1.0
+        norm = np.linalg.norm(vector)
+        return vector / norm if norm else vector
+
+    def encode_documents(self, texts):
+        return np.stack([self._encode(text) for text in texts])
+
+    def encode_single(self, text, is_query=False):
+        return self._encode(text)
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory):
+    db_path = tmp_path_factory.mktemp("lancedb")
+    vector_store = VectorStore(
+        db_path=str(db_path),
+        table_name="test_entries",
+        embedding_model=_HashEmbedder(),
+    )
+    vector_store.add_entries(create_test_entries())
+    return vector_store
 
 
 def create_test_entries():
@@ -47,7 +81,6 @@ def test_semantic_search(store):
     results = store.semantic_search("meeting location", top_k=5)
     assert len(results) > 0, "Semantic search should return results"
     print(f"  PASS: Found {len(results)} results")
-    return True
 
 
 def test_keyword_search(store):
@@ -59,7 +92,6 @@ def test_keyword_search(store):
     results = store.keyword_search(["documents"])
     assert len(results) > 0, "Keyword search should return results for 'documents'"
     print(f"  PASS: Found {len(results)} results for 'documents'")
-    return True
 
 
 def test_structured_search_persons(store):
@@ -71,7 +103,6 @@ def test_structured_search_persons(store):
     results = store.structured_search(persons=["Bob"])
     assert len(results) > 0, "Should find entries with Bob"
     print(f"  PASS: Found {len(results)} results for persons=['Bob']")
-    return True
 
 
 def test_structured_search_location(store):
@@ -79,7 +110,6 @@ def test_structured_search_location(store):
     results = store.structured_search(location="Starbucks")
     assert len(results) > 0, "Should find entries at Starbucks"
     print(f"  PASS: Found {len(results)} results for location='Starbucks'")
-    return True
 
 
 def test_structured_search_timestamp(store):
@@ -89,14 +119,12 @@ def test_structured_search_timestamp(store):
     )
     assert len(results) > 0, "Should find entries in timestamp range"
     print(f"  PASS: Found {len(results)} results in timestamp range")
-    return True
 
 
 def test_optimize(store):
     print("\n[TEST] Table optimize...")
     store.optimize()
     print("  PASS: Optimize completed")
-    return True
 
 
 def test_get_all_entries(store):
@@ -104,10 +132,9 @@ def test_get_all_entries(store):
     results = store.get_all_entries()
     assert len(results) == 3, f"Should have 3 entries, got {len(results)}"
     print(f"  PASS: Retrieved {len(results)} entries")
-    return True
 
 
-def test_gcs_connection(bucket_path, service_account_path=None):
+def run_gcs_connection(bucket_path, service_account_path=None):
     """
     Test GCS backend with native FTS.
 
@@ -188,7 +215,7 @@ def main():
     args = parser.parse_args()
 
     if args.gcs:
-        return test_gcs_connection(args.gcs, args.sa)
+        return run_gcs_connection(args.gcs, args.sa)
 
     print("=" * 60)
     print("VectorStore Optimization Tests (Local)")
@@ -220,8 +247,8 @@ def main():
 
     for test in tests:
         try:
-            if test(store):
-                passed += 1
+            test(store)
+            passed += 1
         except Exception as e:
             print(f"  FAIL: {e}")
             failed += 1
